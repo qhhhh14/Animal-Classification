@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>动物图像分类系统</title>
+    <!-- 引入Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入Font Awesome -->
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <!-- 引入Chart.js -->
+    <script src=".https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+
+    <!-- 配置Tailwind自定义颜色 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4CAF50',
+                        secondary: '#2c3e50',
+                        accent: '#e74c3c',
+                        light: '#f8f9fa',
+                        dark: '#343a40'
+                    },
+                    fontFamily: {
+                        sans: ['Microsoft YaHei', 'SimHei', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .shadow-custom {
+                box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            }
+            .transition-custom {
+                transition: all 0.3s ease;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans">
+    <div class="container mx-auto px-4 py-8 max-w-7xl">
+        <!-- 标题区域 -->
+        <header class="text-center mb-8">
+            <h1 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold text-secondary mb-2">
+                <i class="fa fa-paw mr-2 text-primary"></i>动物图像分类系统
+            </h1>
+            <p class="text-gray-600 text-lg">基于ResNet50与通道注意力机制的图像识别</p>
+        </header>
+
+        <!-- 模型配置区域 -->
+        <section class="bg-white rounded-xl shadow-custom p-6 mb-8">
+            <h2 class="text-xl font-bold text-secondary mb-4 flex items-center">
+                <i class="fa fa-cogs text-primary mr-2"></i>模型配置
+            </h2>
+
+            <div class="flex flex-col md:flex-row gap-4 items-center">
+                <div class="flex-grow">
+                    <label for="modelFile" class="block text-sm font-medium text-gray-700 mb-1">选择模型文件 (.pth, .pt)</label>
+                    <div class="flex">
+                        <input type="file" id="modelFile" accept=".pth,.pt"
+                               class="flex-grow border border-gray-300 rounded-l-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary/50">
+                        <button id="loadModelBtn" onclick="loadModel()"
+                                class="bg-primary hover:bg-primary/90 text-white px-6 py-2 rounded-r-lg transition-custom">
+                            <i class="fa fa-upload mr-1"></i>加载模型
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <div id="modelStatus" class="text-accent font-medium">
+                        <i class="fa fa-times-circle mr-1"></i>未加载模型
+                    </div>
+                    <div id="deviceInfo" class="text-gray-600">
+                        设备: {{ device }}
+                    </div>
+                </div>
+            </div>
+
+            <div id="modelMessage" class="mt-3 hidden"></div>
+        </section>
+
+        <!-- 主要内容区域：图像展示与结果 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <!-- 左侧：图像展示与操作 -->
+            <section class="bg-white rounded-xl shadow-custom p-6">
+                <h2 class="text-xl font-bold text-secondary mb-4 flex items-center">
+                    <i class="fa fa-image text-primary mr-2"></i>图像展示
+                </h2>
+
+                <!-- 图像显示区域 -->
+                <div id="imageContainer" class="border-2 border-dashed border-gray-300 rounded-lg bg-gray-50 min-h-[300px] flex items-center justify-center mb-4 overflow-hidden">
+                    <div id="noImagePlaceholder" class="text-center p-6 {% if current_image %}hidden{% endif %}">
+                        <i class="fa fa-picture-o text-gray-400 text-5xl mb-3"></i>
+                        <p class="text-gray-500">请上传图片或使用相机拍摄</p>
+                    </div>
+                    <img id="displayImage" src="{% if current_image %}/uploads/{{ current_image }}{% endif %}"
+                         alt="待分类的图片" class="{% if not current_image %}hidden{% endif %} max-w-full max-h-[500px] object-contain">
+                </div>
+
+                <!-- 图像操作按钮 -->
+                <div class="flex flex-wrap gap-3">
+                    <label for="imageUpload" class="bg-primary hover:bg-primary/90 text-white px-5 py-2 rounded-lg cursor-pointer transition-custom flex items-center">
+                        <i class="fa fa-upload mr-2"></i>上传图片
+                    </label>
+                    <input type="file" id="imageUpload" accept="image/*" class="hidden" onchange="uploadImage()">
+
+                    <button id="cameraBtn" onclick="startCamera()"
+                            class="bg-blue-500 hover:bg-blue-600 text-white px-5 py-2 rounded-lg transition-custom flex items-center">
+                        <i class="fa fa-camera mr-2"></i>相机拍摄
+                    </button>
+
+                    <button id="classifyBtn" onclick="classifyImage()" disabled
+                            class="bg-purple-500 hover:bg-purple-600 text-white px-5 py-2 rounded-lg transition-custom flex items-center opacity-50 cursor-not-allowed">
+                        <i class="fa fa-search mr-2"></i>开始分类
+                    </button>
+
+                    <button id="testTTSBtn" onclick="testTTS()"
+                            class="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2 rounded-lg transition-custom flex items-center">
+                        <i class="fa fa-volume-up mr-2"></i>测试语音
+                    </button>
+                </div>
+
+                <!-- 相机模态框 -->
+                <div id="cameraModal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 hidden">
+                    <div class="bg-white rounded-xl p-4 max-w-2xl w-full mx-4">
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="text-lg font-bold text-secondary">相机拍摄</h3>
+                            <button onclick="stopCamera()" class="text-gray-500 hover:text-accent">
+                                <i class="fa fa-times text-xl"></i>
+                            </button>
+                        </div>
+
+                        <div class="relative">
+                            <video id="cameraFeed" class="w-full rounded-lg border border-gray-200" autoplay playsinline></video>
+                            <canvas id="cameraCanvas" class="hidden absolute top-0 left-0 w-full h-full"></canvas>
+                        </div>
+
+                        <div class="flex justify-center mt-4">
+                            <button onclick="capturePhoto()"
+                                    class="bg-primary hover:bg-primary/90 text-white px-6 py-2 rounded-lg transition-custom flex items-center">
+                                <i class="fa fa-camera mr-2"></i>拍摄照片
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 右侧：分类结果 -->
+            <section class="bg-white rounded-xl shadow-custom p-6">
+                <h2 class="text-xl font-bold text-secondary mb-4 flex items-center">
+                    <i class="fa fa-bar-chart text-primary mr-2"></i>分类结果
+                </h2>
+
+                <!-- 结果加载状态 -->
+                <div id="resultLoading" class="hidden flex flex-col items-center justify-center min-h-[300px]">
+                    <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary mb-4"></div>
+                    <p class="text-gray-600">正在进行图像分类，请稍候...</p>
+                </div>
+
+                <!-- 无结果状态 -->
+                <div id="noResultPlaceholder" class="text-center p-8 min-h-[300px] {% if current_result %}hidden{% endif %}">
+                    <i class="fa fa-question-circle text-gray-400 text-5xl mb-3"></i>
+                    <p class="text-gray-500">请上传图片并点击"开始分类"</p>
+                </div>
+
+                <!-- 结果显示区域 -->
+                <div id="resultContainer" class="{% if not current_result %}hidden{% endif %}">
+                    <!-- 最佳结果 -->
+                    <div class="bg-green-50 border border-green-100 rounded-lg p-4 mb-4">
+                        <h3 class="font-bold text-secondary mb-2">最佳分类结果</h3>
+                        <div class="flex items-center">
+                            <div id="bestClassIcon" class="text-4xl text-primary mr-4">
+                                <i class="fa fa-paw"></i>
+                            </div>
+                            <div>
+                                <p id="bestClassName" class="text-xl font-bold text-secondary">{{ current_result.best_class if current_result else '' }}</p>
+                                <p id="bestClassProb" class="text-gray-600">{{ current_result.best_percentage if current_result else '' }}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Top3结果 -->
+                    <div class="mb-4">
+                        <h3 class="font-bold text-secondary mb-2">Top 3 分类结果</h3>
+                        <div id="top3Results" class="space-y-2">
+                            {% if current_result and current_result.top3 %}
+                                {% for item in current_result.top3 %}
+                                <div class="flex justify-between items-center p-2 bg-gray-50 rounded">
+                                    <span>{{ item.class }}</span>
+                                    <span class="text-primary font-medium">{{ item.percentage }}</span>
+                                </div>
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- 置信度图表 -->
+                    <div>
+                        <h3 class="font-bold text-secondary mb-2">各类别置信度</h3>
+                        <div class="border border-gray-200 rounded-lg overflow-hidden">
+                            <img id="confidencePlot" src="{% if current_result %}data:image/png;base64,{{ current_result.plot }}{% endif %}"
+                                 alt="置信度分布图" class="w-full">
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- 历史记录区域 -->
+        <section class="bg-white rounded-xl shadow-custom p-6 mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-secondary flex items-center">
+                    <i class="fa fa-history text-primary mr-2"></i>分类历史
+                </h2>
+                <div class="flex gap-2">
+                    <button id="clearHistoryBtn" onclick="clearHistory()"
+                            class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-1 rounded-lg transition-custom text-sm flex items-center">
+                        <i class="fa fa-trash mr-1"></i>清空历史
+                    </button>
+                    <button id="exportHistoryBtn" onclick="exportHistory()"
+                            class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-1 rounded-lg transition-custom text-sm flex items-center">
+                        <i class="fa fa-download mr-1"></i>导出结果
+                    </button>
+                </div>
+            </div>
+
+            <div id="historyContainer" class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead>
+                        <tr>
+                            <th class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">序号</th>
+                            <th class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">时间</th>
+                            <th class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">图片</th>
+                            <th class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">分类结果</th>
+                            <th class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody" class="bg-white divide-y divide-gray-200">
+                        {% if history and history|length > 0 %}
+                            {% for item in history %}
+                            <tr>
+                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900">{{ loop.index }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">{{ item.timestamp }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
+                                    {{ item.image_path|truncate(20) }}
+                                </td>
+                                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
+                                    {{ item.best_class }} ({{ item.best_percentage }})
+                                </td>
+                                <td class="px-4 py-3 whitespace-nowrap text-sm">
+                                    <button onclick="loadHistoryItem({{ item.id }})"
+                                            class="text-primary hover:text-primary/80">查看</button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="px-4 py-8 text-center text-gray-500">
+                                    <i class="fa fa-info-circle mr-1"></i>暂无分类历史记录
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 页脚 -->
+        <footer class="text-center text-gray-500 text-sm py-4">
+            <p>动物图像分类系统 &copy; {{ current_year }} | 基于ResNet50与通道注意力机制</p>
+        </footer>
+    </div>
+
+    <!-- JavaScript代码 -->
+    <script>
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 检查模型状态并更新UI
+            {% if model_loaded %}
+                updateModelStatus(true, "{{ device }}");
+            {% endif %}
+
+            // 如果有当前图片，启用分类按钮
+            {% if current_image %}
+                document.getElementById('classifyBtn').disabled = false;
+                document.getElementById('classifyBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+            {% endif %}
+        });
+
+        // 加载模型
+        function loadModel() {
+    const modelFile = document.getElementById('modelFile').files[0];
+    if (!modelFile) {
+        showMessage('请选择模型文件', 'error');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('model_file', modelFile);
+
+    // 显示加载状态
+    showMessage('正在加载模型，请稍候...', 'info');
+    const loadBtn = document.getElementById('loadModelBtn');
+    loadBtn.disabled = true;
+    loadBtn.innerHTML = '<i class="fa fa-spinner fa-spin mr-1"></i>加载中...';
+
+    fetch('/load_model', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error(`HTTP错误: ${response.status}`);
+        }
+        return response.json();
+    })
+    .then(data => {
+        // 恢复按钮状态
+        loadBtn.disabled = false;
+        loadBtn.innerHTML = '<i class="fa fa-upload mr-1"></i>加载模型';
+
+        if (data.status === 'success') {
+            // 更新模型状态显示
+            updateModelStatus(true, data.device);
+            showMessage(data.message, 'success');
+
+            // 如果已有上传的图片，启用分类按钮
+            const displayImage = document.getElementById('displayImage');
+            if (!displayImage.classList.contains('hidden')) {
+                document.getElementById('classifyBtn').disabled = false;
+                document.getElementById('classifyBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        } else {
+            showMessage('模型加载失败: ' + data.message, 'error');
+            updateModelStatus(false);
+        }
+    })
+    .catch(error => {
+        // 恢复按钮状态
+        loadBtn.disabled = false;
+        loadBtn.innerHTML = '<i class="fa fa-upload mr-1"></i>加载模型';
+
+        showMessage('模型加载失败: ' + error.message, 'error');
+        updateModelStatus(false);
+    });
+}
+
+        // 上传图片
+        function uploadImage() {
+            const imageFile = document.getElementById('imageUpload').files[0];
+            if (!imageFile) {
+                showMessage('请选择图片文件', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('image_file', imageFile);
+
+            showLoading(true);
+
+            fetch('/upload_image', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                showLoading(false);
+                if (data.status === 'success') {
+                    showMessage(data.message, 'success');
+                    // 更新图像显示
+                    document.getElementById('noImagePlaceholder').classList.add('hidden');
+                    const displayImage = document.getElementById('displayImage');
+                    displayImage.src = '/uploads/' + data.image_path;
+                    displayImage.classList.remove('hidden');
+
+                    // 隐藏结果
+                    document.getElementById('noResultPlaceholder').classList.remove('hidden');
+                    document.getElementById('resultContainer').classList.add('hidden');
+
+                    // 如果模型已加载，启用分类按钮
+                    if (document.getElementById('modelStatus').classList.contains('text-green-600')) {
+                        document.getElementById('classifyBtn').disabled = false;
+                        document.getElementById('classifyBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            })
+            .catch(error => {
+                showLoading(false);
+                showMessage('图片上传失败: ' + error.message, 'error');
+            });
+        }
+
+        // 开始相机拍摄
+        function startCamera() {
+            const modal = document.getElementById('cameraModal');
+            const video = document.getElementById('cameraFeed');
+
+            modal.classList.remove('hidden');
+
+            // 获取摄像头流
+            navigator.mediaDevices.getUserMedia({ video: true })
+                .then(stream => {
+                    video.srcObject = stream;
+                })
+                .catch(error => {
+                    showMessage('无法访问摄像头: ' + error.message, 'error');
+                    modal.classList.add('hidden');
+                });
+        }
+
+        // 停止相机
+        function stopCamera() {
+            const modal = document.getElementById('cameraModal');
+            const video = document.getElementById('cameraFeed');
+
+            // 停止视频流
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+
+            modal.classList.add('hidden');
+        }
+
+        // 拍摄照片
+        function capturePhoto() {
+            const video = document.getElementById('cameraFeed');
+            const canvas = document.getElementById('cameraCanvas');
+            const modal = document.getElementById('cameraModal');
+
+            // 设置画布尺寸与视频相同
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            // 绘制当前视频帧到画布
+            canvas.getContext('2d').drawImage(video, 0, 0);
+
+            // 将画布内容转换为data URL
+            const dataUrl = canvas.toDataURL('image/jpeg');
+
+            // 停止相机
+            stopCamera();
+
+            // 发送到服务器
+            showLoading(true);
+            fetch('/capture_image', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ image_data: dataUrl })
+            })
+            .then(response => response.json())
+            .then(data => {
+                showLoading(false);
+                if (data.status === 'success') {
+                    showMessage(data.message, 'success');
+                    // 更新图像显示
+                    document.getElementById('noImagePlaceholder').classList.add('hidden');
+                    const displayImage = document.getElementById('displayImage');
+                    displayImage.src = '/uploads/' + data.image_path;
+                    displayImage.classList.remove('hidden');
+
+                    // 隐藏结果
+                    document.getElementById('noResultPlaceholder').classList.remove('hidden');
+                    document.getElementById('resultContainer').classList.add('hidden');
+
+                    // 如果模型已加载，启用分类按钮
+                    if (document.getElementById('modelStatus').classList.contains('text-green-600')) {
+                        document.getElementById('classifyBtn').disabled = false;
+                        document.getElementById('classifyBtn').classList.remove('opacity-50', 'cursor-not-allowed');
+                    }
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            })
+            .catch(error => {
+                showLoading(false);
+                showMessage('图片处理失败: ' + error.message, 'error');
+            });
+        }
+
+        // 进行图像分类
+        // 进行图像分类
+        function classifyImage() {
+            // 检查模型是否加载
+            if (!document.getElementById('modelStatus').classList.contains('text-green-600')) {
+                showMessage('请先加载模型', 'error');
+                return;
+            }
+
+            // 检查是否有图片
+            if (document.getElementById('displayImage').classList.contains('hidden')) {
+                showMessage('请先上传图片', 'error');
+                return;
+            }
+
+            // 显示加载状态
+            document.getElementById('noResultPlaceholder').classList.add('hidden');
+            document.getElementById('resultContainer').classList.add('hidden');
+            document.getElementById('resultLoading').classList.remove('hidden');
+
+            fetch('/classify', {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'  // 添加这个头帮助后端识别AJAX请求
+                }
+            })
+            .then(response => {
+                if (!response.ok) {
+                    // 处理HTTP错误状态码
+                    return response.json().then(err => {
+                        throw new Error(err.message || `请求失败: ${response.status}`);
+                    });
+                }
+                return response.json();
+            })
+            .then(data => {
+                // 隐藏加载状态
+                document.getElementById('resultLoading').classList.add('hidden');
+
+                if (data.status === 'success') {
+                    showMessage('分类完成', 'success');
+
+                    // 更新结果显示
+                    document.getElementById('resultContainer').classList.remove('hidden');
+                    document.getElementById('bestClassName').textContent = data.best_class;
+                    document.getElementById('bestClassProb').textContent = data.best_percentage;
+
+                    // 更新Top3结果
+                    const top3Container = document.getElementById('top3Results');
+                    top3Container.innerHTML = '';
+                    data.top3.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = 'flex justify-between items-center p-2 bg-gray-50 rounded';
+                        div.innerHTML = `
+                            <span>${item.class}</span>
+                            <span class="text-primary font-medium">${item.percentage}</span>
+                        `;
+                        top3Container.appendChild(div);
+                    });
+
+                    // 更新置信度图表
+                    document.getElementById('confidencePlot').src = 'data:image/png;base64,' + data.plot;
+
+                    // 更新历史记录表格
+                    updateHistoryTable();
+
+                    // 语音播报
+                    speakText(data.speak_text);
+                } else {
+                    showMessage(data.message, 'error');
+                    document.getElementById('noResultPlaceholder').classList.remove('hidden');
+                }
+            })
+            .catch(error => {
+                // 隐藏加载状态
+                document.getElementById('resultLoading').classList.add('hidden');
+                document.getElementById('noResultPlaceholder').classList.remove('hidden');
+
+                showMessage('分类失败: ' + error.message, 'error');
+                console.error('分类错误详情:', error);  // 在控制台显示详细错误
+            });
+        }
+
+        // 加载历史记录项
+        function loadHistoryItem(id) {
+            showLoading(true);
+
+            fetch(`/history/${id}`)
+            .then(response => response.json())
+            .then(data => {
+                showLoading(false);
+
+                if (data.status === 'success') {
+                    showMessage('已加载历史记录', 'success');
+
+                    // 更新图像显示
+                    document.getElementById('noImagePlaceholder').classList.add('hidden');
+                    const displayImage = document.getElementById('displayImage');
+                    displayImage.src = '/uploads/' + data.image_path;
+                    displayImage.classList.remove('hidden');
+
+                    // 更新结果显示
+                    document.getElementById('resultContainer').classList.remove('hidden');
+                    document.getElementById('noResultPlaceholder').classList.add('hidden');
+                    document.getElementById('bestClassName').textContent = data.best_class;
+                    document.getElementById('bestClassProb').textContent = data.best_percentage;
+
+                    // 更新Top3结果
+                    const top3Container = document.getElementById('top3Results');
+                    top3Container.innerHTML = '';
+                    data.top3.forEach(item => {
+                        const div = document.createElement('div');
+                        div.className = 'flex justify-between items-center p-2 bg-gray-50 rounded';
+                        div.innerHTML = `
+                            <span>${item.class}</span>
+                            <span class="text-primary font-medium">${item.percentage}</span>
+                        `;
+                        top3Container.appendChild(div);
+                    });
+
+                    // 更新置信度图表
+                    document.getElementById('confidencePlot').src = 'data:image/png;base64,' + data.plot;
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            })
+            .catch(error => {
+                showLoading(false);
+                showMessage('加载历史记录失败: ' + error.message, 'error');
+            });
+        }
+
+        // 清空历史记录
+        function clearHistory() {
+            if (confirm('确定要清空所有历史记录吗？')) {
+                fetch('/clear_history', {
+                    method: 'POST'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        showMessage(data.message, 'success');
+                        updateHistoryTable();
+
+                        // 重置图像和结果显示
+                        document.getElementById('noImagePlaceholder').classList.remove('hidden');
+                        document.getElementById('displayImage').classList.add('hidden');
+                        document.getElementById('noResultPlaceholder').classList.remove('hidden');
+                        document.getElementById('resultContainer').classList.add('hidden');
+                    } else {
+                        showMessage(data.message, 'error');
+                    }
+                })
+                .catch(error => {
+                    showMessage('清空历史记录失败: ' + error.message, 'error');
+                });
+            }
+        }
+
+        // 导出历史记录
+        function exportHistory() {
+            // 显示加载状态
+            showMessage('正在导出历史记录...', 'info');
+
+            fetch('/export_history')
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`服务器响应错误: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.status === 'success') {
+                    // 验证文件路径
+                    if (!data.file_path) {
+                        throw new Error('未获取到导出文件路径');
+                    }
+
+                    showMessage(data.message, 'success');
+
+                    // 创建下载链接
+                    const a = document.createElement('a');
+                    // 确保路径正确拼接
+                    const baseUrl = window.location.origin;
+                    a.href = `${baseUrl}/temp/${data.file_path}`;
+                    a.download = `动物分类历史记录_${new Date().toLocaleString().replace(/[/: ]/g, '-')}.txt`;
+
+                    // 添加链接到页面并触发下载
+                    document.body.appendChild(a);
+
+                    // 确保链接已添加到DOM再点击
+                    setTimeout(() => {
+                        a.click();
+                        // 延迟移除链接，确保下载完成
+                        setTimeout(() => {
+                            document.body.removeChild(a);
+                        }, 100);
+                    }, 100);
+                } else {
+                    showMessage(data.message || '导出失败', 'error');
+                }
+            })
+            .catch(error => {
+                showMessage('导出历史记录失败: ' + error.message, 'error');
+                console.error('导出错误详情:', error);
+            });
+        }
+
+        // 测试语音合成
+        function testTTS() {
+            fetch('/test_tts')
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    speakText(data.speak_text);
+                } else {
+                    showMessage('语音测试失败', 'error');
+                }
+            })
+            .catch(error => {
+                showMessage('语音测试失败: ' + error.message, 'error');
+            });
+        }
+
+        // 语音播报
+        function speakText(text) {
+            // 检查浏览器是否支持语音合成
+            if ('speechSynthesis' in window) {
+                // 停止任何正在进行的语音
+                window.speechSynthesis.cancel();
+
+                // 创建新的语音实例
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'zh-CN'; // 设置中文
+                utterance.rate = 1; // 语速
+                utterance.pitch = 1; // 音调
+                utterance.volume = 1; // 音量
+
+                // 播放语音
+                window.speechSynthesis.speak(utterance);
+            } else {
+                showMessage('您的浏览器不支持语音合成功能', 'warning');
+            }
+        }
+
+        // 更新模型状态显示
+        function updateModelStatus(loaded, device) {
+            const statusElement = document.getElementById('modelStatus');
+            if (loaded) {
+                statusElement.innerHTML = '<i class="fa fa-check-circle mr-1"></i>模型已加载';
+                statusElement.className = 'text-green-600 font-medium';
+                document.getElementById('deviceInfo').textContent = `设备: ${device || 'cpu'}`;
+            } else {
+                statusElement.innerHTML = '<i class="fa fa-times-circle mr-1"></i>未加载模型';
+                statusElement.className = 'text-accent font-medium';
+                document.getElementById('classifyBtn').disabled = true;
+                document.getElementById('classifyBtn').classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // 更新历史记录表格
+        function updateHistoryTable() {
+            fetch('/')
+            .then(response => response.text())
+            .then(html => {
+                // 创建临时DOM元素
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = html;
+
+                // 获取新的历史记录表格
+                const newTableBody = tempDiv.querySelector('#historyTableBody');
+                if (newTableBody) {
+                    // 替换当前表格
+                    document.querySelector('#historyTableBody').innerHTML = newTableBody.innerHTML;
+                }
+            });
+        }
+
+        // 显示消息
+        function showMessage(text, type = 'info') {
+            const messageElement = document.getElementById('modelMessage');
+            messageElement.textContent = text;
+            messageElement.classList.remove('hidden', 'bg-green-100', 'text-green-800', 'bg-red-100', 'text-red-800', 'bg-yellow-100', 'text-yellow-800', 'p-3', 'rounded-lg');
+
+            // 设置消息样式
+            messageElement.classList.add('p-3', 'rounded-lg');
+            switch(type) {
+                case 'success':
+                    messageElement.classList.add('bg-green-100', 'text-green-800');
+                    break;
+                case 'error':
+                    messageElement.classList.add('bg-red-100', 'text-red-800');
+                    break;
+                case 'warning':
+                    messageElement.classList.add('bg-yellow-100', 'text-yellow-800');
+                    break;
+                default:
+                    messageElement.classList.add('bg-blue-100', 'text-blue-800');
+            }
+
+            // 3秒后隐藏消息
+            setTimeout(() => {
+                messageElement.classList.add('hidden');
+            }, 3000);
+        }
+
+        // 显示/隐藏加载状态
+        function showLoading(show) {
+            // 可以实现全局加载指示器
+            console.log(show ? '加载中...' : '加载完成');
+        }
+    </script>
+</body>
+</html>
+function loadModel()

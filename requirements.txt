@@ -1,0 +1,27 @@
+# Web 框架
+Flask>=2.3.0
+Flask-Session>=0.5.0
+
+# 深度学习与图像处理
+torch>=2.0.0
+torchvision>=0.15.0
+numpy>=1.24.0
+Pillow>=9.5.0
+
+# OpenCV (使用 headless 版本以避免与 PyQt5 的 GUI 冲突)
+opencv-python-headless==4.10.0.84
+
+# 数据分析与图表生成
+matplotlib>=3.7.0
+scikit-learn>=1.2.0
+seaborn>=0.12.0
+
+# 桌面端界面 (PyQt5)
+PyQt5>=5.15.0
+
+# Windows 语音播报支持
+pywin32>=306
+
+# 其他工具 (进度条、测试等)
+tqdm>=4.65.0
+pytest>=7.3.0

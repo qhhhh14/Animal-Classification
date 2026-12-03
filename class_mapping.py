@@ -1,0 +1,1 @@
+translate = {"狗": "dog", "马": "horse", "大象": "elephant", "蝴蝶": "butterfly", "鸡": "chicken", "猫": "cat", "牛": "cow", "羊": "sheep", "松鼠": "squirrel", "dog": "狗", "horse": "马", "elephant" : "大象", "butterfly": "蝴蝶", "chicken": "鸡", "cat": "猫", "cow": "牛", "spider": "蜘蛛", "squirrel": "松鼠"}

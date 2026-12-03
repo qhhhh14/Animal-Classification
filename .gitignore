@@ -1,0 +1,22 @@
+# 虚拟环境和缓存
+.venv/
+__pycache__/
+*.pyc
+
+# 日志和本地临时文件
+logs/
+temp/
+temp_captures/
+uploads/
+
+# 测试数据
+test_data/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+.idea/
+.pytest_cache/
+
+model_pth_old_1/
